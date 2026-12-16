@@ -14,6 +14,8 @@ $routes->get('login', 'Auth::login');
 $routes->post('login', 'Auth::attempt');
 $routes->get('logout', 'Auth::logout');
 $routes->get('find', 'Auth::find');
+$routes->get('sso/go', 'Sso::go');   // 세 사이트 자동 로그인 (2026-12-16)
+$routes->get('sso/in', 'Sso::in');
 
 // 구 CI3 주소 호환
 $routes->get('web', 'Auth::login');

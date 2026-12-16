@@ -100,9 +100,17 @@ class UserModel extends Model
             return null;
         }
 
+        return $this->upsertFromRemote($row, $password);
+    }
+
+    /**
+     * 본사 user 한 줄을 로컬 users 에 비춰 넣고(없으면 만들고 있으면 갱신) 그 줄을 돌려준다.
+     * $password 가 null 이면(SSO 자동 로그인) 비밀번호는 건드리지 않는다 (새로 만들 때만 임의 값). 2026-12-16
+     */
+    public function upsertFromRemote(array $row, ?string $password): array
+    {
         $data = [
             'login_id'    => $row['id'],
-            'password'    => password_hash($password, PASSWORD_DEFAULT),
             'name'        => $row['name'],
             'branch_name' => $row['name'],
             'phone'       => $row['phone'] ?? null,
@@ -111,16 +119,57 @@ class UserModel extends Model
             'status'      => 1,
             'source'      => 'booktree',
         ];
+        if ($password !== null) {
+            $data['password'] = password_hash($password, PASSWORD_DEFAULT);
+        }
 
-        $local = $this->findByLoginId($loginId);
+        $local = $this->findByLoginId((string) $row['id']);
         if ($local) {
             $this->update($local['id'], $data);
 
             return $this->find($local['id']);
         }
-
+        if ($password === null) {
+            $data['password'] = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
+        }
         $id = $this->insert($data);
 
         return $this->find($id);
+    }
+
+    /** SSO: 본사 user.num 으로 로그인. 본사 DB 연결이 꺼져 있거나 폐점(status >= 4)이면 null */
+    public function loginFromRemoteNum(int $num): ?array
+    {
+        if ($num <= 0 || (env('booktree.remoteAuth') !== 'true' && env('booktree.remoteAuth') !== true)) {
+            return null;
+        }
+        try {
+            $row = \Config\Database::connect('booktree')->table('user')->where('num', $num)->get()->getRowArray();
+        } catch (\Throwable $e) {
+            log_message('error', '책나무 본사 DB 연결 실패(SSO): ' . $e->getMessage());
+
+            return null;
+        }
+        if (! $row || (int) $row['status'] >= 4) {
+            return null;
+        }
+
+        return $this->upsertFromRemote($row, null);
+    }
+
+    /** SSO: 로컬 users.id → 본사 user.num (본사에서 비춰 온 계정만. 아니면 0) */
+    public function remoteNumOf(int $localId): int
+    {
+        $local = $this->find($localId);
+        if (! $local || ($local['source'] ?? '') !== 'booktree' || (env('booktree.remoteAuth') !== 'true' && env('booktree.remoteAuth') !== true)) {
+            return 0;
+        }
+        try {
+            $row = \Config\Database::connect('booktree')->table('user')->select('num')->where('id', $local['login_id'])->get()->getRowArray();
+        } catch (\Throwable $e) {
+            return 0;
+        }
+
+        return (int) ($row['num'] ?? 0);
     }
 }

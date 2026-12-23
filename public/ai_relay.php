@@ -56,7 +56,7 @@ curl_setopt_array($ch, [
 	CURLOPT_URL            => 'https://booktreeai.mycafe24.com/'.$path,
 	CURLOPT_POST           => true,
 	CURLOPT_RETURNTRANSFER => true,
-	CURLOPT_POSTFIELDS     => $fields,          // 배열 → multipart. AI 서버는 $_POST 로 읽는다 (운영이 직접 보낼 때와 같은 꼴)
+	CURLOPT_POSTFIELDS     => http_build_query($fields),   // urlencoded 문자열로. 배열(multipart)로 보내니 숫자 칸(grade 등)이 빠져 도착했음 (2026-12-24 00:20)
 	CURLOPT_HTTPHEADER     => $headers,
 	CURLOPT_CONNECTTIMEOUT => 15,
 	CURLOPT_TIMEOUT        => 270,
